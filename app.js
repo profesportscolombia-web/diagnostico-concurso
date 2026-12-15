@@ -36,6 +36,25 @@ function armar(rol, modo) {
   return out.map((i) => i.id);
 }
 
+
+// Convierte el enunciado en párrafos y tablas reales (líneas con ' | ' = tabla; si el título dice barras o circular, agrega barras)
+function rico(txt) {
+  const L = String(txt).split(/\n/).map((x) => x.trim()).filter((x) => x && !/^%[\d, ]+$/.test(x));
+  let h = '', i = 0;
+  while (i < L.length) {
+    if (L[i].includes('|')) {
+      const filas = [];
+      while (i < L.length && L[i].includes('|')) { filas.push(L[i].replace(/^\||\|$/g, '').split('|').map((c) => c.trim())); i++; }
+      const graf = /barras|circular/i.test(L[i - filas.length - 1] || '');
+      const num = (s) => parseFloat(String(s).replace(/\./g, '').replace(',', '.'));
+      const col = graf ? 1 : -1, max = graf ? Math.max(...filas.slice(1).map((f) => num(f[1])).filter((n) => !isNaN(n)), 1) : 1;
+      h += '<div class="tabla"><table><thead><tr>' + filas[0].map((c) => '<th>' + esc(c) + '</th>').join('') + '</tr></thead><tbody>' +
+        filas.slice(1).map((f) => '<tr>' + f.map((c, k) => { const n = num(c); return '<td>' + esc(c) + (k === col && !isNaN(n) ? '<div class="bar"><i style="width:' + Math.min(100, Math.round(n / max * 100)) + '%"></i></div>' : '') + '</td>'; }).join('') + '</tr>').join('') + '</tbody></table></div>';
+    } else { const cap = /^(Tabla|Gráfico|Grafico)\b/i.test(L[i]); h += cap ? '<p class="cap">' + esc(L[i]) + '</p>' : '<p>' + esc(L[i]) + '</p>'; i++; }
+  }
+  return h;
+}
+
 function inicio() {
   clearInterval(timer);
   const h = leer(KEY_H, []), ses = leer(KEY_S, null);
@@ -72,7 +91,7 @@ function pregunta() {
   let html = `<div class="mini">${ROLES[S.rol].n} · ${COMP[it.comp].n} · Pregunta ${S.pos + 1} de ${n} · <span id="reloj">${fmt(S.seg)}</span></div>
   <div class="barra"><i style="width:${Math.round(hechas / n * 100)}%"></i></div>`;
   if (it.textoId && bank.textos[it.textoId]) { const t = bank.textos[it.textoId]; html += `<div class="texto"><b>${esc(t.titulo)}</b>${String(t.texto).split(/\n\n+/).map((p) => `<p>${esc(p)}</p>`).join('')}</div>`; }
-  html += `<div class="card"><b>${esc(it.enunciado)}</b>` + it.opciones.map((o, k) => `<button class="op ${resp === k ? 'sel' : ''}" data-k="${k}"><b>${LET[k]}.</b> ${esc(o)}</button>`).join('') + `</div>
+  html += `<div class="card enun">${rico(it.enunciado)}` + it.opciones.map((o, k) => `<button class="op ${resp === k ? 'sel' : ''}" data-k="${k}"><b>${LET[k]}.</b> ${esc(o)}</button>`).join('') + `</div>
   <div class="fila"><button class="sec" id="ant" ${S.pos === 0 ? 'disabled' : ''}>Anterior</button>` +
     (S.pos < n - 1 ? `<button id="sig">Siguiente</button>` : `<button id="fin">Terminar y ver resultado</button>`) + `<button class="sec" id="salir">Guardar y salir</button></div>`;
   $('#app').innerHTML = html;
@@ -109,7 +128,7 @@ function resultado(r, prev) {
   html += `<h2>Revisa tus respuestas</h2>`;
   r.ids.forEach((id, k) => {
     const it = bank.items.find((i) => i.id === id), v = r.resp[k], bien = v === it.correcta;
-    html += `<details><summary>${bien ? '✅' : '❌'} ${k + 1}. ${esc(it.enunciado.slice(0, 90))}${it.enunciado.length > 90 ? '…' : ''}</summary><p>${esc(it.enunciado)}</p>` +
+    html += `<details><summary>${bien ? '✅' : '❌'} ${k + 1}. ${esc(it.enunciado.slice(0, 90))}${it.enunciado.length > 90 ? '…' : ''}</summary>${rico(it.enunciado)}` +
       it.opciones.map((o, j) => `<div class="op ${j === it.correcta ? 'ok' : j === v ? 'mal' : ''}"><b>${LET[j]}.</b> ${esc(o)}${j === it.correcta ? ' ✔' : ''}${j === v && !bien ? ' (tu respuesta)' : ''}</div>`).join('') +
       `<p class="mini"><b>Por qué:</b> ${esc(it.explicacion)}</p></details>`;
   });
